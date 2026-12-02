@@ -1,0 +1,13 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+dist/
+Vendor/xz/
+*.xcuserstate
+xcuserdata/
+*.xcarchive
+*.pkg
+*.dmg
+*.mobileprovision
+*.provisionprofile

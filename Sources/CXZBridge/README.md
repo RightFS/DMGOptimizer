@@ -1,0 +1,9 @@
+# CXZBridge build and distribution
+
+The public header depends only on standard C types. `bridge.c` requires XZ Utils 5.4+ (ARM64 BCJ), and links to **the static liblzma archive**. Swift chooses profiles by initializing `cxz_options` and setting overrides. The bridge has no runtime executable or package-manager dependency.
+
+For local development, use the include directory and full archive path beneath `brew --prefix xz`. Do not use `-llzma`, which can resolve to a dylib. Check that the archive supports the target architecture and deployment target. A Homebrew archive may be arm64-only and may require a newer macOS than the app.
+
+For a release build, pin a reviewed upstream XZ source release (e.g. 5.8.4), verify its signature/checksum, and build liblzma statically for the app's architecture(s) with matching SDK and macOS deployment target. Vendor the audited source or supply it to CI as a pinned input so nothing is downloaded or compiled at runtime. Use upstream's `./configure --disable-shared --enable-static` or CMake `-DBUILD_SHARED_LIBS=OFF`, then link the resulting `liblzma.a` by full path. For a universal binary, build separately per architecture and merge the archives with `lipo -create`, or provide the correct archive to each architecture's build. Include applicable upstream notices with the distribution. Do not embed a Homebrew path or Homebrew library in the app bundle.
+
+Before signing, run `otool -L` on the packaged executable to check that no liblzma dylib or Homebrew runtime path appears; run `lipo -info` for slices and check the Mach-O minimum OS version with `vtool -show-build`. Test the app on the actual minimum supported macOS. Static linkage does not itself establish App Store compliance: test the sandboxed app's file access through user-selected URLs and its complete packaging workflow separately.
