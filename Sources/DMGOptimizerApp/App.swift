@@ -1,6 +1,8 @@
 import AppKit
 import DMGCore
+#if !APP_STORE
 import DMGLicense
+#endif
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -27,8 +29,10 @@ private struct OptimizerView: View {
     @State private var replacement: URL?
     @State private var confirmReplace = false
     @State private var showPurchase = false
+    #if !APP_STORE
     @State private var installAfterPurchase = false
     @State private var licenseServer: LicenseServer?
+    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -72,19 +76,23 @@ private struct OptimizerView: View {
             }.frame(minHeight: 35)
             HStack {
                 if !purchase.isEntitled { Button("Unlock Unlimited…") { showPurchase = true } }
+                #if !APP_STORE
                 Button("Install CLI…") { requestCLIInstall() }.disabled(purchase.isLoadingEntitlement)
+                #endif
                 Spacer()
                 Button("Optimize") { prepare() }.buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction).disabled(working || purchase.isLoadingEntitlement)
             }
         }.padding(24).frame(width: 630)
-            .task { await startLicenseServer() }
             .sheet(isPresented: $showPurchase) { purchaseView }
+            #if !APP_STORE
+            .task { await startLicenseServer() }
             .onChange(of: showPurchase) { shown in
                 guard !shown, installAfterPurchase else { return }
                 installAfterPurchase = false
                 if purchase.isEntitled { installCLI() }
             }
+            #endif
             .alert("Replace existing file?", isPresented: $confirmReplace, presenting: replacement) { out in
                 Button("Replace", role: .destructive) { start(out, overwrite: true) }
                 Button("Cancel", role: .cancel) {}
@@ -115,8 +123,12 @@ private struct OptimizerView: View {
     private var purchaseView: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Unlock Unlimited").font(.title2.bold())
+            #if APP_STORE
+            Text("One purchase removes the five-optimization trial limit.")
+            #else
             Text(installAfterPurchase ? "Installing the command-line tool requires the one-time Unlimited purchase." :
                  "One purchase removes the five-optimization trial limit and unlocks the command-line tool.")
+            #endif
             Text(trialStatus).font(.callout).foregroundStyle(.secondary)
             if let status = purchase.statusMessage, !status.isEmpty { Text(status).font(.callout) }
             HStack {
@@ -132,6 +144,7 @@ private struct OptimizerView: View {
         }.padding(24).frame(width: 470)
     }
 
+    #if !APP_STORE
     private func startLicenseServer() async {
         guard licenseServer == nil, let id = Bundle.main.bundleIdentifier else { return }
         let server = LicenseServer(bundleID: id)
@@ -178,6 +191,8 @@ private struct OptimizerView: View {
             message = "Installed at \(destination.path). If your shell does not find it, add this directory to PATH."
         } catch { message = "CLI installation failed: \(error.localizedDescription)" }
     }
+
+    #endif
 
     private func selectInput(_ url: URL) {
         input = url
@@ -273,8 +288,13 @@ private struct OptimizerView: View {
                         if inputAccess { input.stopAccessingSecurityScopedResource() }
                         if folderAccess { folder.stopAccessingSecurityScopedResource() }
                     }
+                    #if APP_STORE
+                    let sandboxStaging = true
+                    #else
+                    let sandboxStaging = false
+                    #endif
                     return try DMGOptimizer.optimize(input: input, output: out, mode: mode,
-                        jobs: jobs, overwrite: overwrite) { status in
+                        jobs: jobs, overwrite: overwrite, sandboxStaging: sandboxStaging) { status in
                             Task { @MainActor in if working { message = status } }
                         }
                 }.value

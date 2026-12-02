@@ -30,7 +30,7 @@ Input coverage follows the current macOS DiskImages implementation, not a claim 
 
 ## App Store release checklist
 
-A `.xcodeproj` is not mandatory: App Store Connect accepts a properly signed Mac App Store installer package (`.pkg`), which can be built with command-line tools and uploaded with Transporter. Opening the Swift package in Xcode is useful for development, but does not create a macOS App archive scheme for Organizer. The current build script makes a local `.app`, not a submission-ready package. A dedicated macOS App target and shared Archive scheme would make signing, StoreKit testing and distribution easier.
+Open [DMGOptimizer.xcodeproj](<DMGOptimizer.xcodeproj/>) and select the shared **DMG Optimizer** scheme. It builds the sandboxed Mac App Store app for Archive; the separate **dmg-optimizer** scheme builds the external CLI. The store app has no CLI installer or listener; use the standalone build described above for those features. Follow the [release guide](<Packaging/AppStore-Release.md>) for signing, product setup, export, and submission.
 
 - Set your own app bundle ID and matching StoreKit product ID in [Info.plist](<Packaging/Info.plist>). Register the app and create a **non-consumable** unlimited product in App Store Connect. Configure agreements, tax, banking, pricing and localization.
 - Use your App Store signing identity and provisioning profile, then test sandbox purchase, restore, the sixth attempt, revocation, and file handling in a sandbox-signed build. The local ad-hoc build is not a StoreKit end-to-end test or App Store submission.

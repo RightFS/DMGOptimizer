@@ -165,7 +165,7 @@ public enum DMGOptimizer {
     /// Security-scoped URLs must already be accessed by the caller for the duration of this call.
     /// Progress callbacks are synchronous and run on the calling thread.
     public static func optimize(input: URL, output: URL, mode: OptimizationMode, jobs: Int,
-                                overwrite: Bool, progress: @escaping @Sendable (String) -> Void = { _ in }) throws -> OptimizationResult {
+                                overwrite: Bool, sandboxStaging: Bool = false, progress: @escaping @Sendable (String) -> Void = { _ in }) throws -> OptimizationResult {
         try expect(input.isFileURL && output.isFileURL, "Input and output must be local file URLs")
         try expect(jobs >= 1 && jobs <= 32, "Jobs must be between 1 and 32")
         let input = input.standardizedFileURL
@@ -183,8 +183,15 @@ public enum DMGOptimizer {
         let inputSize = inputIsDirectory.boolValue ? 0 : Int64(try input.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
         let work = try temporaryDirectory(inside: fm.temporaryDirectory, prefix: "dmgopt")
         defer { try? fm.removeItem(at: work) }
+        let source: URL
+        if sandboxStaging {
+            progress("Preparing a private copy of the source image…")
+            source = work.appendingPathComponent("input", isDirectory: true).appendingPathComponent(input.lastPathComponent)
+            try fm.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: false)
+            try fm.copyItem(at: input.resolvingSymlinksInPath(), to: source)
+        } else { source = input }
         progress("Checking source image encryption…")
-        let encryption = try hdiutil(["isencrypted", "-plist", input.path], in: work, capture: true)
+        let encryption = try hdiutil(["isencrypted", "-plist", source.path], in: work, capture: true)
         let sourceInfo = try PropertyListSerialization.propertyList(from: encryption, format: nil) as? [String: Any]
         guard let encrypted = sourceInfo?["encrypted"] as? Bool else {
             throw ImageFailure("Could not determine whether the source image is encrypted")
@@ -193,9 +200,10 @@ public enum DMGOptimizer {
         let stage = try temporaryDirectory(inside: parent, prefix: ".dmgopt")
         defer { try? fm.removeItem(at: stage) }
         let raw = work.appendingPathComponent("source.dmg")
-        let target = stage.appendingPathComponent("image.dmg")
+        let stagedOutput = stage.appendingPathComponent("image.dmg")
+        let target = sandboxStaging ? work.appendingPathComponent("verified.dmg") : stagedOutput
         progress("Converting source image to uncompressed UDRO…")
-        try hdiutil(["convert", input.path, "-format", "UDRO", "-o", raw.path], in: work)
+        try hdiutil(["convert", source.path, "-format", "UDRO", "-o", raw.path], in: work)
         try Data().write(to: target)
         var wins = try write(source: raw, destination: target, mode: mode, jobs: jobs, useFilters: true, progress: progress)
         do {
@@ -210,7 +218,8 @@ public enum DMGOptimizer {
         }
         let bytes = Int64(try target.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
         // link is atomic and refuses to clobber, including dangling symlinks. rename is atomic replacement.
-        let published = target.path.withCString { from in output.path.withCString { to in
+        if sandboxStaging { try fm.copyItem(at: target, to: stagedOutput) }
+        let published = stagedOutput.path.withCString { from in output.path.withCString { to in
             overwrite ? rename(from, to) : link(from, to)
         } }
         if published != 0 {
