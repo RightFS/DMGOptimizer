@@ -4,6 +4,25 @@ A native macOS SwiftUI app and command-line tool sharing the same Swift optimiza
 
 Download the macOS app or standalone CLI from [GitHub Releases](https://github.com/RightFS/DMGOptimizer/releases). The first release is a locally signed build, not a notarized or Mac App Store distribution.
 
+## Install the CLI with Homebrew
+
+On macOS 13 or later, install from the [RightFS Homebrew tap](https://github.com/RightFS/homebrew-tap):
+
+```sh
+brew install RightFS/tap/dmg-optimizer
+dmg-optimizer input.dmg output.dmg --quick --jobs 4
+```
+
+If Homebrew requires explicit trust for the third-party formula:
+
+```sh
+brew tap RightFS/tap
+brew trust RightFS/tap/dmg-optimizer
+brew install RightFS/tap/dmg-optimizer
+```
+
+The tap installs the standalone CLI (Apple Silicon and Intel), not the GUI. For the GUI, use GitHub Releases.
+
 ## Build and run
 
 Requires Xcode and a static build of XZ Utils. The first command downloads pinned upstream XZ 5.8.4 source and verifies its SHA-256 before building it. The default build targets your current architecture; set `ARCHS='arm64 x86_64'` on **both** commands for a universal build.
