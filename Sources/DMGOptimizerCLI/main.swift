@@ -1,6 +1,5 @@
 import Darwin
 import DMGCore
-import DMGLicense
 import Foundation
 
 private let usage = """
@@ -12,8 +11,7 @@ private func stderr(_ text: String) {
     FileHandle.standardError.write(Data((text + "\n").utf8))
 }
 
-@MainActor
-private func run() async -> Int32 {
+private func run() -> Int32 {
     var args = Array(CommandLine.arguments.dropFirst())
     if args.isEmpty || args == ["--help"] || args == ["-h"] { print(usage); return 0 }
     if args.first == "optimize" { args.removeFirst() }
@@ -48,16 +46,6 @@ private func run() async -> Int32 {
     }
     guard paths.count == 2 else { stderr(usage); return 2 }
     do {
-        let id = "com.dmgoptimizer.app"
-        let executable = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
-        let enclosingApp = executable.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let bundled = enclosingApp.pathExtension == "app" && Bundle(url: enclosingApp)?.bundleIdentifier == id
-        try await LicenseClient.check(bundleID: id, bundleURL: bundled ? enclosingApp : nil)
-    } catch {
-        stderr("dmg-optimizer: \(error.localizedDescription)")
-        return 3
-    }
-    do {
         let result = try DMGOptimizer.optimize(input: URL(fileURLWithPath: paths[0]),
             output: URL(fileURLWithPath: paths[1]), mode: mode, jobs: jobs, overwrite: force, progress: { stderr($0) })
         print("\(result.inputBytes) → \(result.outputBytes) bytes (\(result.chunks) XZ chunks)")
@@ -68,4 +56,4 @@ private func run() async -> Int32 {
     }
 }
 
-exit(await run())
+exit(run())

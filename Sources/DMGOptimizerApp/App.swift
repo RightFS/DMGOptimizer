@@ -1,8 +1,5 @@
 import AppKit
 import DMGCore
-#if !APP_STORE
-import DMGLicense
-#endif
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -16,7 +13,6 @@ struct DMGOptimizerApplication: App {
 
 @MainActor
 private struct OptimizerView: View {
-    @StateObject private var purchase = PurchaseManager()
     @State private var input: URL?
     @State private var inputText = ""
     @State private var outputFolder: URL?
@@ -28,11 +24,6 @@ private struct OptimizerView: View {
     @State private var finished: URL?
     @State private var replacement: URL?
     @State private var confirmReplace = false
-    @State private var showPurchase = false
-    #if !APP_STORE
-    @State private var installAfterPurchase = false
-    @State private var licenseServer: LicenseServer?
-    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -64,45 +55,30 @@ private struct OptimizerView: View {
                 Text("Quick").tag(false)
                 Text("Full (Adaptive)").tag(true)
             }.pickerStyle(.segmented).disabled(working)
-            Text(adaptive ? "Tests more XZ filter and compression settings per block. Can take much longer." :
-                "Compares plain LZMA2 and ARM64 BCJ per block for faster optimization.")
-                .font(.callout).foregroundStyle(.secondary)
+            if adaptive {
+                Text("Full optimization can take much longer.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             HStack {
                 if working { ProgressView().controlSize(.small) }
-                Text(message.isEmpty ? trialStatus : message).font(.callout)
+                Text(message).font(.callout)
                     .foregroundStyle(.secondary).textSelection(.enabled)
                 Spacer()
                 if let finished { Button("Reveal Output") { NSWorkspace.shared.activateFileViewerSelecting([finished]) } }
             }.frame(minHeight: 35)
             HStack {
-                if !purchase.isEntitled { Button("Unlock Unlimited…") { showPurchase = true } }
                 #if !APP_STORE
-                Button("Install CLI…") { requestCLIInstall() }.disabled(purchase.isLoadingEntitlement)
+                Button("Install CLI…") { installCLI() }.disabled(working)
                 #endif
                 Spacer()
                 Button("Optimize") { prepare() }.buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction).disabled(working || purchase.isLoadingEntitlement)
+                    .keyboardShortcut(.defaultAction).disabled(working)
             }
         }.padding(24).frame(width: 630)
-            .sheet(isPresented: $showPurchase) { purchaseView }
-            #if !APP_STORE
-            .task { await startLicenseServer() }
-            .onChange(of: showPurchase) { shown in
-                guard !shown, installAfterPurchase else { return }
-                installAfterPurchase = false
-                if purchase.isEntitled { installCLI() }
-            }
-            #endif
             .alert("Replace existing file?", isPresented: $confirmReplace, presenting: replacement) { out in
                 Button("Replace", role: .destructive) { start(out, overwrite: true) }
                 Button("Cancel", role: .cancel) {}
             } message: { out in Text(out.lastPathComponent) }
-    }
-
-    private var trialStatus: String {
-        if purchase.isLoadingEntitlement { return "Checking purchases…" }
-        if purchase.isEntitled { return "Unlimited optimizations unlocked" }
-        return "\(purchase.remainingFreeOptimizations) of 5 free optimizations left on this Mac"
     }
 
     private var dropArea: some View {
@@ -120,53 +96,8 @@ private struct OptimizerView: View {
             } isTargeted: { dropping = $0 && !working }
     }
 
-    private var purchaseView: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Unlock Unlimited").font(.title2.bold())
-            #if APP_STORE
-            Text("One purchase removes the five-optimization trial limit.")
-            #else
-            Text(installAfterPurchase ? "Installing the command-line tool requires the one-time Unlimited purchase." :
-                 "One purchase removes the five-optimization trial limit and unlocks the command-line tool.")
-            #endif
-            Text(trialStatus).font(.callout).foregroundStyle(.secondary)
-            if let status = purchase.statusMessage, !status.isEmpty { Text(status).font(.callout) }
-            HStack {
-                Button("Close") { showPurchase = false }.keyboardShortcut(.cancelAction)
-                Button("Restore Purchases") { Task { await purchase.restorePurchases(); if purchase.isEntitled { showPurchase = false } } }
-                    .disabled(purchase.isPurchasing || purchase.isRestoring)
-                Spacer()
-                Button(purchase.product.map { "Buy · \($0.displayPrice)" } ?? "Buy") {
-                    Task { await purchase.purchase(); if purchase.isEntitled { showPurchase = false } }
-                }.buttonStyle(.borderedProminent)
-                    .disabled(purchase.isPurchasing || purchase.isRestoring || purchase.isEntitled)
-            }
-        }.padding(24).frame(width: 470)
-    }
-
     #if !APP_STORE
-    private func startLicenseServer() async {
-        guard licenseServer == nil, let id = Bundle.main.bundleIdentifier else { return }
-        let server = LicenseServer(bundleID: id)
-        licenseServer = server
-        do {
-            try await server.start { [purchase] in
-                await purchase.hasVerifiedUnlimitedPurchase()
-            }
-        } catch {
-            server.stop()
-            licenseServer = nil
-            message = "CLI authorization service could not start: \(error.localizedDescription)"
-        }
-    }
-
-    private func requestCLIInstall() {
-        if purchase.isEntitled { installCLI() }
-        else { installAfterPurchase = true; showPurchase = true }
-    }
-
     private func installCLI() {
-        guard purchase.isEntitled else { return }
         guard let executable = Bundle.main.url(forAuxiliaryExecutable: "dmg-optimizer") else {
             message = "This app bundle does not include the command-line tool."
             return
@@ -233,7 +164,6 @@ private struct OptimizerView: View {
     }
 
     private func prepare() {
-        guard purchase.canOptimize else { showPurchase = true; return }
         guard let input else { message = "Choose an input image first."; return }
         guard inputText == input.path else { message = "Confirm the pasted path with Use Path first."; return }
         var name = outputName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -274,7 +204,7 @@ private struct OptimizerView: View {
     }
 
     private func start(_ out: URL, overwrite: Bool) {
-        guard !working, purchase.canOptimize, let input else { return }
+        guard !working, let input else { return }
         let folder = outputFolder ?? out.deletingLastPathComponent()
         let mode: OptimizationMode = adaptive ? .adaptive : .quick
         let jobs = min(4, ProcessInfo.processInfo.activeProcessorCount)
@@ -294,13 +224,12 @@ private struct OptimizerView: View {
                     let sandboxStaging = false
                     #endif
                     return try DMGOptimizer.optimize(input: input, output: out, mode: mode,
-                        jobs: jobs, overwrite: overwrite, sandboxStaging: sandboxStaging) { status in
+                        jobs: jobs, overwrite: overwrite, sandboxStaging: sandboxStaging, progress: { status in
                             Task { @MainActor in if working { message = status } }
-                        }
+                        })
                 }.value
-                purchase.recordSuccessfulOptimization()
                 finished = out
-                message = "\(ByteCountFormatter.string(fromByteCount: result.inputBytes, countStyle: .file)) → \(ByteCountFormatter.string(fromByteCount: result.outputBytes, countStyle: .file)) · \(trialStatus)"
+                message = "\(ByteCountFormatter.string(fromByteCount: result.inputBytes, countStyle: .file)) → \(ByteCountFormatter.string(fromByteCount: result.outputBytes, countStyle: .file))"
             } catch { message = error.localizedDescription }
             working = false
         }

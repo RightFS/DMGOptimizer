@@ -125,7 +125,8 @@ private final class ChunkResults: @unchecked Sendable {
 }
 
 @discardableResult
-private func hdiutil(_ args: [String], in work: URL, capture: Bool = false) throws -> Data {
+private func hdiutil(_ args: [String], in work: URL, capture: Bool = false,
+                     diagnostic: @Sendable (String) -> Void) throws -> Data {
     let log = work.appendingPathComponent("hdiutil.log")
     try Data().write(to: log)
     let handle = try FileHandle(forWritingTo: log)
@@ -148,7 +149,12 @@ private func hdiutil(_ args: [String], in work: URL, capture: Bool = false) thro
         let length = try reader.seekToEnd()
         let tail = Int(min(length, 16_384))
         let text = String(decoding: try reader.exact(at: length - UInt64(tail), count: tail), as: UTF8.self)
-        throw ImageFailure("hdiutil \(args[0]) failed (\(process.terminationStatus)): \(text.trimmingCharacters(in: .whitespacesAndNewlines))")
+        diagnostic("hdiutil \(args[0]) failed (\(process.terminationStatus)): \(text.trimmingCharacters(in: .whitespacesAndNewlines))")
+        switch args[0] {
+        case "isencrypted": throw ImageFailure("Could not read the disk image. Check that it is accessible and supported.")
+        case "convert": throw ImageFailure("Could not convert the disk image. Check the input format and available disk space.")
+        default: throw ImageFailure("The optimized disk image did not pass verification.")
+        }
     }
     return capture ? try Data(contentsOf: output) : Data()
 }
@@ -165,7 +171,9 @@ public enum DMGOptimizer {
     /// Security-scoped URLs must already be accessed by the caller for the duration of this call.
     /// Progress callbacks are synchronous and run on the calling thread.
     public static func optimize(input: URL, output: URL, mode: OptimizationMode, jobs: Int,
-                                overwrite: Bool, sandboxStaging: Bool = false, progress: @escaping @Sendable (String) -> Void = { _ in }) throws -> OptimizationResult {
+                                overwrite: Bool, sandboxStaging: Bool = false,
+                                diagnostic: @escaping @Sendable (String) -> Void = { _ in },
+                                progress: @escaping @Sendable (String) -> Void = { _ in }) throws -> OptimizationResult {
         try expect(input.isFileURL && output.isFileURL, "Input and output must be local file URLs")
         try expect(jobs >= 1 && jobs <= 32, "Jobs must be between 1 and 32")
         let input = input.standardizedFileURL
@@ -191,7 +199,7 @@ public enum DMGOptimizer {
             try fm.copyItem(at: input.resolvingSymlinksInPath(), to: source)
         } else { source = input }
         progress("Checking source image encryption…")
-        let encryption = try hdiutil(["isencrypted", "-plist", source.path], in: work, capture: true)
+        let encryption = try hdiutil(["isencrypted", "-plist", source.path], in: work, capture: true, diagnostic: diagnostic)
         let sourceInfo = try PropertyListSerialization.propertyList(from: encryption, format: nil) as? [String: Any]
         guard let encrypted = sourceInfo?["encrypted"] as? Bool else {
             throw ImageFailure("Could not determine whether the source image is encrypted")
@@ -203,18 +211,18 @@ public enum DMGOptimizer {
         let stagedOutput = stage.appendingPathComponent("image.dmg")
         let target = sandboxStaging ? work.appendingPathComponent("verified.dmg") : stagedOutput
         progress("Converting source image to uncompressed UDRO…")
-        try hdiutil(["convert", source.path, "-format", "UDRO", "-o", raw.path], in: work)
+        try hdiutil(["convert", source.path, "-format", "UDRO", "-o", raw.path], in: work, diagnostic: diagnostic)
         try Data().write(to: target)
         var wins = try write(source: raw, destination: target, mode: mode, jobs: jobs, useFilters: true, progress: progress)
         do {
             progress("Verifying ULMO image with DiskImages…")
-            try hdiutil(["verify", target.path], in: work)
+            try hdiutil(["verify", target.path], in: work, diagnostic: diagnostic)
         } catch {
             guard wins.keys.contains(where: { $0 != "none" }) else { throw error }
-            progress("Native verification failed; retrying without BCJ or Delta filters…")
+            progress("验证未通过，正在以兼容模式重试")
             wins = try write(source: raw, destination: target, mode: mode, jobs: jobs, useFilters: false, progress: progress)
             progress("Verifying ULMO image with DiskImages…")
-            try hdiutil(["verify", target.path], in: work)
+            try hdiutil(["verify", target.path], in: work, diagnostic: diagnostic)
         }
         let bytes = Int64(try target.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
         // link is atomic and refuses to clobber, including dangling symlinks. rename is atomic replacement.

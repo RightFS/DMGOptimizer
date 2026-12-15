@@ -21,9 +21,8 @@ let package = Package(
         .target(name: "CXZBridge", cSettings: [.unsafeFlags(["-I", xz + "/include"])],
                 linkerSettings: [.unsafeFlags([xz + "/lib/liblzma.a"])]),
         .target(name: "DMGCore", dependencies: ["CXZBridge"]),
-        .target(name: "DMGLicense"),
-        .executableTarget(name: "DMGOptimizerCLI", dependencies: ["DMGCore", "DMGLicense"]),
-        .executableTarget(name: "DMGOptimizerApp", dependencies: ["DMGCore", "DMGLicense"]),
+        .executableTarget(name: "DMGOptimizerCLI", dependencies: ["DMGCore"]),
+        .executableTarget(name: "DMGOptimizerApp", dependencies: ["DMGCore"]),
         .testTarget(name: "NativeTests", dependencies: ["DMGCore"]),
     ]
 )
