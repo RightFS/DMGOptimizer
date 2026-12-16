@@ -366,6 +366,8 @@
 			buildSettings = {
 				PRODUCT_NAME = "DMG Optimizer";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.dmgoptimizer.app";
+				MARKETING_VERSION = "0.1.1";
+				CURRENT_PROJECT_VERSION = "2";
 				SKIP_INSTALL = "NO";
 				EXECUTABLE_NAME = "DMGOptimizerApp";
 				INFOPLIST_FILE = "Packaging/MacAppStore-Info.plist";
@@ -388,6 +390,8 @@
 			buildSettings = {
 				PRODUCT_NAME = "DMG Optimizer";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.dmgoptimizer.app";
+				MARKETING_VERSION = "0.1.1";
+				CURRENT_PROJECT_VERSION = "2";
 				SKIP_INSTALL = "NO";
 				EXECUTABLE_NAME = "DMGOptimizerApp";
 				INFOPLIST_FILE = "Packaging/MacAppStore-Info.plist";

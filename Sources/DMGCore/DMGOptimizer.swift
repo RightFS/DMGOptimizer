@@ -21,7 +21,9 @@ private struct Filter {
     let name: String
     static let none = Filter(id: 0, parameter: 0, name: "none")
     static let arm = Filter(id: 1, parameter: 0, name: "arm64")
-    static let all = [none, arm, Filter(id: 2, parameter: 0, name: "x86")]
+    static let x86 = Filter(id: 2, parameter: 0, name: "x86")
+    static let quick = [none, arm, x86]
+    static let all = quick
         + [UInt32(1), 2, 4, 8].map { Filter(id: 3, parameter: $0, name: "delta\($0)") }
 }
 
@@ -78,7 +80,7 @@ private enum Codec {
     }
 
     static func best(_ bytes: Data, mode: OptimizationMode, useFilters: Bool) throws -> Encoded {
-        let filters: [Filter] = !useFilters ? [.none] : mode == .quick ? [.none, .arm] : Filter.all
+        let filters: [Filter] = !useFilters ? [.none] : mode == .quick ? Filter.quick : Filter.all
         let configurations = mode == .quick ? [quick] : full
         var best: Encoded?
         for filter in filters {

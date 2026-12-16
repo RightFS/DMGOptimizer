@@ -2,7 +2,7 @@
 
 A native macOS SwiftUI app and command-line tool sharing the same Swift optimization core. No Python or external `xz` executable at runtime. Existing Python and benchmark artifacts are retained for historical comparison only.
 
-Download the macOS app or standalone CLI from [GitHub Releases](https://github.com/RightFS/DMGOptimizer/releases). The first release is a locally signed build, not a notarized or Mac App Store distribution.
+Download the macOS app or standalone CLI from [GitHub Releases](https://github.com/RightFS/DMGOptimizer/releases). The GitHub download builds are ad-hoc signed, not notarized or distributed through the Mac App Store.
 
 ## Install the CLI with Homebrew
 
@@ -43,7 +43,7 @@ The GUI and CLI are free to use without an account or usage limit. In the standa
 
 ## Format and compatibility
 
-The optimizer uses macOS `hdiutil` to normalize supported inputs to uncompressed UDRO, then writes ULMO with runs of at most 4 MiB. It preserves decoded disk sectors, not the original container format, signing, or encryption. Quick tries plain LZMA2 and ARM64 BCJ. Full searches a much wider filter and parameter matrix and can take many minutes. A replacement output is never published before native verification; use another filename or explicitly approve overwriting. If output is larger, choose whether to keep it; size reduction is not guaranteed for every input. Leave room for an uncompressed staging image and the re-encoded output.
+The optimizer uses macOS `hdiutil` to normalize supported inputs to uncompressed UDRO, then writes ULMO with runs of at most 4 MiB. It preserves decoded disk sectors, not the original container format, signing, or encryption. Quick compares plain LZMA2, ARM64 BCJ, and x86 BCJ per block and keeps the smallest result. Full searches a much wider filter and parameter matrix and can take many minutes. A replacement output is never published before native verification; use another filename or explicitly approve overwriting. If output is larger, choose whether to keep it; size reduction is not guaranteed for every input. Leave room for an uncompressed staging image and the re-encoded output.
 
 Input coverage follows the current macOS DiskImages implementation, not a claim of support for every obsolete, corrupt, encrypted, segmented, or proprietary image. Sign and notarize the output separately for distribution. The UI and package target macOS 13; actually test both the minimum OS and all architectures before release.
 
